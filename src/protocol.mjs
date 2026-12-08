@@ -1152,7 +1152,12 @@ export function extractFeedbackSnapshot(artifact, envelope) {
   for (const a of pickSectionItems(data, 'asks')) {
     if (!a || typeof a !== 'object') continue;
     const id = String(a.id || a.askId || a.questionId || '');
-    const status = typeof a.status === 'string' ? a.status.toLowerCase() : '';
+    const status =
+      typeof a.state === 'string'
+        ? a.state.toLowerCase()
+        : typeof a.status === 'string'
+          ? a.status.toLowerCase()
+          : '';
     const hasAnswer =
       status === 'answered' ||
       status === 'submitted' ||
@@ -1183,7 +1188,12 @@ export function extractFeedbackSnapshot(artifact, envelope) {
       (v) => typeof v === 'string' && v.length > 0,
     );
     const verdict = typeof g.verdict === 'string' ? g.verdict.toLowerCase() : '';
-    const status = typeof g.status === 'string' ? g.status.toLowerCase() : '';
+    const status =
+      typeof g.state === 'string'
+        ? g.state.toLowerCase()
+        : typeof g.status === 'string'
+          ? g.status.toLowerCase()
+          : '';
     if (chosen.length === 0 && !verdict && status !== 'submitted' && status !== 'decided') {
       continue;
     }
@@ -1204,7 +1214,12 @@ export function extractFeedbackSnapshot(artifact, envelope) {
   for (const r of pickSectionItems(data, 'rounds')) {
     if (!r || typeof r !== 'object') continue;
     const id = String(r.id || r.roundId || '');
-    const status = typeof r.status === 'string' ? r.status.toLowerCase() : '';
+    const status =
+      typeof r.state === 'string'
+        ? r.state.toLowerCase()
+        : typeof r.status === 'string'
+          ? r.status.toLowerCase()
+          : '';
     if (status !== 'submitted' && status !== 'completed' && status !== 'decided') continue;
     const rev = String(r.submittedAt || r.updatedAt || status);
     items.push({

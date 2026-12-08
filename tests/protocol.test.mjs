@@ -359,3 +359,20 @@ test('deriveEmbedUrl converts localhost Artideck URLs to direct /embed/<type>/<s
     'http://localhost:27319/embed/artboard/hero',
   );
 });
+
+test('extractFeedbackSnapshot respects ask state=settled/noted vs state=submitted', () => {
+  const snap = extractFeedbackSnapshot('document/spec', {
+    ok: true,
+    data: {
+      asks: [
+        { id: 'q-settled', state: 'settled', choices: ['ok'] },
+        { id: 'q-noted', state: 'noted', answer: 'done' },
+        { id: 'q-open', state: 'submitted', choices: ['yes'] },
+      ],
+    },
+  });
+  assert.deepEqual(
+    snap.items.map((i) => i.id),
+    ['q-open'],
+  );
+});

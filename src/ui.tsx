@@ -924,7 +924,7 @@ export function activate(context: UiContext) {
                 borderBottomColor: pal().line,
               }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, overflow: 'hidden' }}>
                 <Button
                   accessibilityLabel="Back to Artideck library"
                   onPress={() => {
@@ -939,16 +939,27 @@ export function activate(context: UiContext) {
                     backgroundColor: pal().surface,
                     alignItems: 'center',
                     justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
                   <Text style={{ fontSize: 11, color: pal().secondary }}>Library</Text>
                 </Button>
-                <Text style={{ fontSize: 12, fontWeight: '500', color: pal().text , numberOfLines: 1}}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '500',
+                    color: pal().text,
+                    flex: 1,
+                    minWidth: 0,
+                    numberOfLines: 1,
+                    textOverflow: 'ellipsis',
+                  }}
+                >
                   {selectedArtifact()}
                 </Text>
               </View>
 
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                 <Button
                   accessibilityLabel="Sync Artideck feedback to Maka session"
                   onPress={() => void handleSyncFeedback()}

@@ -1,6 +1,6 @@
 {
   "name": "maka-artideck",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Community Maka bridge plugin for Artideck (interactive artboards, design docs, whiteboards, HTML benches, slides, reports, and verify workflows in Maka Stage)",

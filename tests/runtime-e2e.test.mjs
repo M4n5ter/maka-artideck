@@ -691,13 +691,14 @@ test('full Maka Host runtime e2e: manifest narrowing, tools, multimodal scene im
           webview: true,
           artifact: 'artboard/pricing-hero',
           projectDir: workspaceDir,
-          sessionId: 'sess-alpha',
+          sessionId: 'sess-other-viewer',
         },
       }),
     );
     assert.equal(viewerOn.status.watchActive, true);
 
-    // Wait for automatic live wake delivered via bridge -> mock-agent.sessionSend!
+    // Wait for automatic live wake delivered via bridge -> mock-agent.sessionSend;
+    // must route to the bound owner (sess-alpha), not the unrelated Stage viewer sessionId.
     const wakeEvent = await waitFor(
       () => agentEvents.find((e) => e.event === 'sessionSend'),
       'live feedback wake delivered to agent.sessionSend',

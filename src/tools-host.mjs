@@ -324,12 +324,12 @@ function rememberSessionBinding(projectDir, artifact, sessionId, url) {
 }
 
 function resolveSessionForArtifact(projectDir, artifact, explicitSessionId) {
-  if (typeof explicitSessionId === 'string' && explicitSessionId.trim().length > 0) {
-    return explicitSessionId.trim();
-  }
   const dir = getEffectiveProjectDir(projectDir);
   const exact = sessionBindings.get(bindingKey(dir, artifact));
   if (exact && exact.sessionId) return exact.sessionId;
+  if (typeof explicitSessionId === 'string' && explicitSessionId.trim().length > 0) {
+    return explicitSessionId.trim();
+  }
   for (const viewer of uiViewers.values()) {
     if (viewer.artifact === artifact && viewer.sessionId) {
       return viewer.sessionId;
@@ -852,12 +852,11 @@ export const serverService = {
       const locator =
         typeof input.artifact === 'string' ? normalizeArtifactLocator(input.artifact) : '';
       const dir = getEffectiveProjectDir(input.projectDir);
-      const sessionId =
-        typeof input.sessionId === 'string' && input.sessionId.trim()
+      const sessionId = locator
+        ? resolveSessionForArtifact(dir, locator, input.sessionId)
+        : typeof input.sessionId === 'string' && input.sessionId.trim()
           ? input.sessionId.trim()
-          : locator
-            ? resolveSessionForArtifact(dir, locator, '')
-            : '';
+          : '';
       uiViewers.set(viewerId, {
         webview: Boolean(input.webview),
         artifact: locator,
@@ -866,7 +865,8 @@ export const serverService = {
         url: typeof input.url === 'string' ? input.url : '',
         updatedAt: Date.now(),
       });
-      if (locator && sessionId) {
+      const existing = locator ? sessionBindings.get(bindingKey(dir, locator)) : null;
+      if (locator && sessionId && !(existing && existing.sessionId)) {
         rememberSessionBinding(dir, locator, sessionId, input.url);
       }
     }
