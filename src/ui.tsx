@@ -21,48 +21,152 @@ import {
   type UiToolPropsLike,
 } from './tool-cards';
 
-// WKWebView compatibility shim for Artideck:
-// 1. macOS WKWebView hides the process-level NSCursor on CSS "cursor: none", and NSH does not
-//    unhide it on mouse exit; override Artideck's custom-cursor hiding with native cursors.
-// 2. artideck@1.135.0 omits its StyleX atomic stylesheet (/index6.css) from index.html and
-//    ArtboardLayout chunks; self-heal only when .x78zum5 fails to compute display:flex.
-const WEBVIEW_COMPAT_JS = `(function () {
-  if (window.__makaArtideckCompatApplied) return;
-  window.__makaArtideckCompatApplied = true;
-  function ensureCursorFix() {
-    if (document.querySelector('style[data-maka-artideck-cursor]')) return;
-    var s = document.createElement('style');
-    s.setAttribute('data-maka-artideck-cursor', '1');
-    s.textContent =
-      'html body [data-cursor-drawn="hand"], html body [data-cursor-drawn="hand"] * { cursor: grab !important; } ' +
-      'html body [data-cursor-drawn="tool"] { cursor: default !important; } ' +
-      '[data-canvas-cursor] { display: none !important; }';
-    (document.head || document.documentElement).appendChild(s);
-  }
-  function ensureStylexCss() {
-    if (document.querySelector('link[data-maka-artideck-stylex], link[href*="index6.css"]')) return true;
-    var el = document.querySelector('.x78zum5');
-    if (!el) return false;
-    var disp = window.getComputedStyle(el).display;
-    if (disp === 'flex') return true;
-    var host = location.hostname;
-    if (host !== 'localhost' && host !== '127.0.0.1') return true;
-    var link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = '/index6.css';
-    link.setAttribute('data-maka-artideck-stylex', '1');
-    (document.head || document.documentElement).appendChild(link);
-    return true;
-  }
-  ensureCursorFix();
-  if (!ensureStylexCss()) {
-    var obs = new MutationObserver(function () {
-      if (ensureStylexCss()) obs.disconnect();
-    });
-    obs.observe(document.documentElement, { childList: true, subtree: true });
-    setTimeout(function () { ensureStylexCss(); obs.disconnect(); }, 5000);
-  }
+// WKWebView compatibility shims for Artideck:
+// 1. Before content loads: intercept cross-origin board iframe postMessage so Artideck never
+//    sends { type: "ryugi:inspect", cursor: "none" } into sandboxed port-27329 board iframes.
+// 2. After content loads: override [data-cursor-drawn] cursor:none (which hides macOS process
+//    NSCursor inside WKWebView), hide duplicate [data-canvas-cursor] SVG overlay, self-heal
+//    artideck@1.135.0 missing /index6.css StyleX stylesheet, and recurse into same-origin iframes.
+const WEBVIEW_BEFORE_JS = `(function () {
+  if (window.__makaArtideckBeforeV2) return;
+  window.__makaArtideckBeforeV2 = true;
+  try {
+    var desc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+    if (desc && typeof desc.get === 'function') {
+      var origGet = desc.get;
+      var proxyCache = new WeakMap();
+      Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+        configurable: true,
+        get: function () {
+          var cw = origGet.call(this);
+          if (!cw) return cw;
+          var cached = proxyCache.get(cw);
+          if (cached) return cached;
+          var proxy = new Proxy(cw, {
+            get: function (target, prop) {
+              if (prop === 'postMessage') {
+                return function (msg, targetOrigin, transfer) {
+                  if (msg && typeof msg === 'object' && msg.type === 'ryugi:inspect' && msg.cursor === 'none') {
+                    msg = Object.assign({}, msg, { cursor: 'default' });
+                  }
+                  if (transfer !== undefined) {
+                    return target.postMessage(msg, targetOrigin, transfer);
+                  }
+                  return target.postMessage(msg, targetOrigin);
+                };
+              }
+              var val = target[prop];
+              return typeof val === 'function' ? val.bind(target) : val;
+            },
+          });
+          proxyCache.set(cw, proxy);
+          return proxy;
+        },
+      });
+    }
+  } catch (e) {}
 })();`;
+
+const WEBVIEW_COMPAT_JS = `(function () {
+  if (window.__makaArtideckCompatV2) return;
+  window.__makaArtideckCompatV2 = true;
+
+  var CURSOR_CSS =
+    'html [data-cursor-drawn="hand"], html [data-cursor-drawn="hand"] * { cursor: grab !important; } ' +
+    'html [data-cursor-drawn="tool"], html [data-cursor-drawn="tool"] * { cursor: default !important; } ' +
+    '[data-canvas-cursor] { display: none !important; }';
+
+  function patchDoc(doc) {
+    if (!doc) return;
+    var win = doc.defaultView || window;
+    var host = win.location && win.location.hostname;
+    var isLocal = host === 'localhost' || host === '127.0.0.1';
+
+    function ensureCursor() {
+      var root = doc.head || doc.documentElement;
+      if (!root) return;
+      var s = doc.querySelector('style[data-maka-artideck-cursor]');
+      if (!s) {
+        s = doc.createElement('style');
+        s.setAttribute('data-maka-artideck-cursor', '1');
+        s.textContent = CURSOR_CSS;
+        root.appendChild(s);
+      }
+      var tailParent = doc.body || doc.head || doc.documentElement;
+      if (tailParent && tailParent.lastElementChild !== s) {
+        tailParent.appendChild(s);
+      }
+    }
+
+    function ensureStylex() {
+      if (!isLocal) return true;
+      if (doc.querySelector('link[data-maka-artideck-stylex], link[href*="index6.css"]')) return true;
+      var el = doc.querySelector('.x78zum5');
+      if (!el) return false;
+      if (win.getComputedStyle(el).display === 'flex') return true;
+      var link = doc.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/index6.css';
+      link.setAttribute('data-maka-artideck-stylex', '1');
+      (doc.head || doc.documentElement).appendChild(link);
+      return true;
+    }
+
+    function hookFrames() {
+      var frames = doc.querySelectorAll ? doc.querySelectorAll('iframe') : [];
+      for (var i = 0; i < frames.length; i++) {
+        var f = frames[i];
+        if (!f.__makaPatchedHook) {
+          f.__makaPatchedHook = true;
+          f.addEventListener('load', function (ev) {
+            try {
+              var cd = ev.target && ev.target.contentDocument;
+              if (cd) patchDoc(cd);
+            } catch (e) {}
+          });
+        }
+        try {
+          if (f.contentDocument && f.contentDocument.documentElement) {
+            patchDoc(f.contentDocument);
+          }
+        } catch (e) {}
+      }
+    }
+
+    ensureCursor();
+    ensureStylex();
+    hookFrames();
+    if (doc.documentElement && !doc.__makaObserver) {
+      var obs = new win.MutationObserver(function () {
+        ensureCursor();
+        ensureStylex();
+        hookFrames();
+      });
+      obs.observe(doc.documentElement, { childList: true, subtree: true });
+      doc.__makaObserver = obs;
+    }
+  }
+
+  patchDoc(document);
+})();`;
+
+function deriveEmbedUrl(rawUrl: string, locator: string): string {
+  const url = rawUrl.trim();
+  const norm = normalizeLocator(locator);
+  if (!url || !norm) return url;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url;
+  if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') return url;
+  if (parsed.pathname.toLowerCase().startsWith('/embed/')) return url;
+  const slash = norm.indexOf('/');
+  if (slash <= 0) return url;
+  return parsed.origin + '/embed/' + norm.slice(0, slash) + '/' + encodeURIComponent(norm.slice(slash + 1));
+}
 
 const ARTIFACT_TYPES = [
   'artboard',
@@ -392,6 +496,7 @@ export function activate(context: UiContext) {
     const opening = signal<boolean>(false);
     const openError = signal<string | null>(null);
     const syncing = signal<boolean>(false);
+    const embedUrl = computed(() => deriveEmbedUrl(activeUrl(), selectedArtifact()));
     let webRef: WebViewRef | null = null;
 
     const currentTitle = computed(() => {
@@ -960,7 +1065,8 @@ export function activate(context: UiContext) {
                 ref={(node) => {
                   webRef = node;
                 }}
-                src={activeUrl()}
+                src={embedUrl()}
+                injectedJavaScriptBeforeContentLoaded={WEBVIEW_BEFORE_JS}
                 injectedJavaScript={WEBVIEW_COMPAT_JS}
                 style={{ flex: 1, minHeight: 0 }}
               />

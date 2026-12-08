@@ -1337,3 +1337,21 @@ export function mapSendResultToWakeStatus(outcome) {
   }
   return { status: 'delivered' };
 }
+
+export function deriveEmbedUrl(rawUrl, locator) {
+  const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  const norm = normalizeArtifactLocator(locator);
+  if (!url || !norm) return url;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url;
+  if (parsed.hostname !== 'localhost' && parsed.hostname !== '127.0.0.1') return url;
+  if (parsed.pathname.toLowerCase().startsWith('/embed/')) return url;
+  const parts = splitArtifactLocator(norm);
+  if (!parts) return url;
+  return parsed.origin + '/embed/' + parts.type + '/' + encodeURIComponent(parts.id);
+}

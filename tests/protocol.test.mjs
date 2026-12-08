@@ -16,6 +16,7 @@ import {
   buildFeedbackCommand,
   buildFeedbackWakeMessage,
   canonicalArtideckUri,
+  deriveEmbedUrl,
   extractArtifactUrl,
   extractFeedbackSnapshot,
   extractRenderImages,
@@ -338,4 +339,23 @@ test('unwrapOperationReply and mapSendResultToWakeStatus map real Maka Host rece
   });
   assert.equal(fail.ok, false);
   assert.deepEqual(mapSendResultToWakeStatus(fail), { status: 'failed', error: 'session missing' });
+});
+
+test('deriveEmbedUrl converts localhost Artideck URLs to direct /embed/<type>/<slug> route', () => {
+  assert.equal(
+    deriveEmbedUrl('http://localhost:27319/artboard/joh6NfZGW5hUpD4Gkiknj', 'artboard/maka-stage-toolbar-options'),
+    'http://localhost:27319/embed/artboard/maka-stage-toolbar-options',
+  );
+  assert.equal(
+    deriveEmbedUrl('http://127.0.0.1:27320/document/abc', 'document/my spec'),
+    'http://127.0.0.1:27320/embed/document/my%20spec',
+  );
+  assert.equal(
+    deriveEmbedUrl('https://artideck.dev/p/abc', 'artboard/hero'),
+    'https://artideck.dev/p/abc',
+  );
+  assert.equal(
+    deriveEmbedUrl('http://localhost:27319/embed/artboard/hero', 'artboard/hero'),
+    'http://localhost:27319/embed/artboard/hero',
+  );
 });
