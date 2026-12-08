@@ -21,6 +21,49 @@ import {
   type UiToolPropsLike,
 } from './tool-cards';
 
+// WKWebView compatibility shim for Artideck:
+// 1. macOS WKWebView hides the process-level NSCursor on CSS "cursor: none", and NSH does not
+//    unhide it on mouse exit; override Artideck's custom-cursor hiding with native cursors.
+// 2. artideck@1.135.0 omits its StyleX atomic stylesheet (/index6.css) from index.html and
+//    ArtboardLayout chunks; self-heal only when .x78zum5 fails to compute display:flex.
+const WEBVIEW_COMPAT_JS = `(function () {
+  if (window.__makaArtideckCompatApplied) return;
+  window.__makaArtideckCompatApplied = true;
+  function ensureCursorFix() {
+    if (document.querySelector('style[data-maka-artideck-cursor]')) return;
+    var s = document.createElement('style');
+    s.setAttribute('data-maka-artideck-cursor', '1');
+    s.textContent =
+      'html body [data-cursor-drawn="hand"], html body [data-cursor-drawn="hand"] * { cursor: grab !important; } ' +
+      'html body [data-cursor-drawn="tool"] { cursor: default !important; } ' +
+      '[data-canvas-cursor] { display: none !important; }';
+    (document.head || document.documentElement).appendChild(s);
+  }
+  function ensureStylexCss() {
+    if (document.querySelector('link[data-maka-artideck-stylex], link[href*="index6.css"]')) return true;
+    var el = document.querySelector('.x78zum5');
+    if (!el) return false;
+    var disp = window.getComputedStyle(el).display;
+    if (disp === 'flex') return true;
+    var host = location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') return true;
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/index6.css';
+    link.setAttribute('data-maka-artideck-stylex', '1');
+    (document.head || document.documentElement).appendChild(link);
+    return true;
+  }
+  ensureCursorFix();
+  if (!ensureStylexCss()) {
+    var obs = new MutationObserver(function () {
+      if (ensureStylexCss()) obs.disconnect();
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(function () { ensureStylexCss(); obs.disconnect(); }, 5000);
+  }
+})();`;
+
 const ARTIFACT_TYPES = [
   'artboard',
   'document',
@@ -918,6 +961,7 @@ export function activate(context: UiContext) {
                   webRef = node;
                 }}
                 src={activeUrl()}
+                injectedJavaScript={WEBVIEW_COMPAT_JS}
                 style={{ flex: 1, minHeight: 0 }}
               />
             </If>
